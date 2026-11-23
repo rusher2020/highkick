@@ -33,7 +33,7 @@
           if (d.exists) { await fs.collection("members").limit(1).get(); isAdmin = true; }
         } catch (e) { isAdmin = false; }
       }
-      paintWho(); paintLock();
+      paintWho(); paintLock(); if (isAdmin) presStart(); else presStop();
       readyResolve();
     });
   } else { readyResolve(); }
@@ -177,6 +177,79 @@ body.locked .band .stats,body.locked .band .nextm{display:none}
     const t = e.target;
     if (t && t.classList && t.classList.contains("scrim") && downTarget && downTarget !== t) { e.stopPropagation(); e.preventDefault(); }
   }, true);
+
+
+  /* 운영진 접속 현황 — 로그인한 운영진 기기끼리만 보임 (presence/{기기ID}) */
+  const PRES_LIVE = 2 * 60 * 1000; // 2분 안에 신호가 있으면 '접속 중'
+  let presTimer = null, presUnsub = null, presList = [];
+  function presBeat(on) {
+    if (!fs || !auth || !auth.currentUser || !isAdmin) return;
+    const ref = fs.collection("presence").doc(auth.currentUser.uid);
+    ref.set({ name: getName() || "운영진", at: on ? Date.now() : 0, last: Date.now() }).catch(function () {});
+  }
+  function presStart() {
+    if (!isAdmin || presTimer) return;
+    presBeat(document.visibilityState !== "hidden");
+    presTimer = setInterval(function () { if (document.visibilityState !== "hidden") presBeat(true); paintPres(); }, 45000);
+    presUnsub = fs.collection("presence").onSnapshot(function (s) {
+      presList = s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }); paintPres();
+    }, function () {});
+  }
+  function presStop() {
+    if (presTimer) { clearInterval(presTimer); presTimer = null; }
+    if (presUnsub) { presUnsub(); presUnsub = null; }
+    presList = []; paintPres();
+  }
+  document.addEventListener("visibilitychange", function () { if (isAdmin) presBeat(document.visibilityState !== "hidden"); });
+  window.addEventListener("pagehide", function () { if (isAdmin) presBeat(false); });
+  function presSummary() {
+    const now = Date.now(), byName = {};
+    presList.forEach(function (p) {
+      const n = p.name || "운영진", o = byName[n] || (byName[n] = { name: n, on: false, last: 0, me: false });
+      if (p.at && now - p.at < PRES_LIVE) o.on = true;
+      o.last = Math.max(o.last, p.last || p.at || 0);
+      if (auth && auth.currentUser && p.id === auth.currentUser.uid) o.me = true;
+    });
+    OPERATORS.forEach(function (n) { if (!byName[n]) byName[n] = { name: n, on: false, last: 0, me: false }; });
+    return Object.keys(byName).map(function (k) { return byName[k]; })
+      .sort(function (x, y) { return (y.on - x.on) || (y.last - x.last); });
+  }
+  function agoKo(t) {
+    if (!t) return "기록 없음";
+    const m = Math.round((Date.now() - t) / 60000);
+    return m < 1 ? "방금" : m < 60 ? m + "분 전" : m < 1440 ? Math.round(m / 60) + "시간 전" : Math.round(m / 1440) + "일 전";
+  }
+  function paintPres() {
+    const b = document.getElementById("whoBtn"); if (!b) return;
+    let el = document.getElementById("presLine");
+    if (!isAdmin) { if (el) el.hidden = true; return; }
+    if (!el) {
+      const row = (document.getElementById("whoWrap") || b).parentNode;
+      el = document.createElement("button"); el.type = "button"; el.id = "presLine";
+      el.style.cssText = "display:flex;align-items:center;gap:6px;margin:6px 0 2px;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.15);color:inherit;font:inherit;font-size:.8rem;cursor:pointer;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis";
+      row.parentNode.insertBefore(el, row.nextSibling);
+      el.onclick = openPres;
+    }
+    el.hidden = false;
+    const on = presSummary().filter(function (o) { return o.on; });
+    el.innerHTML = '<span style="width:8px;height:8px;border-radius:50%;background:#4ADE80;flex:none;box-shadow:0 0 0 3px rgba(74,222,128,.25)"></span>' +
+      '<span>접속 중 ' + on.length + '명 · ' + (on.length ? on.map(function (o) { return esc(o.name) + (o.me ? "(나)" : ""); }).join(", ") : "확인 중") + '</span>';
+  }
+  function openPres() {
+    const root = document.getElementById("sheetRoot"); if (!root) return;
+    const draw = function () {
+      root.innerHTML = '<div class="scrim" id="presScrim"><div class="sheet">' +
+        '<div class="row spread"><h2>운영진 접속 현황</h2><button type="button" class="btn ghost small" id="presClose">닫기</button></div>' +
+        presSummary().map(function (o) {
+          return '<div class="row spread" style="padding:10px 0;border-bottom:1px solid var(--line)"><b>' + esc(o.name) + (o.me ? ' <span class="small muted">(나)</span>' : '') + '</b>' +
+            (o.on ? '<span style="color:#16A34A;font-weight:700">● 접속 중</span>' : '<span class="small muted">마지막 접속 ' + agoKo(o.last) + '</span>') + '</div>';
+        }).join("") +
+        '<p class="small muted" style="margin:0">앱을 열어 둔 운영진이 \'접속 중\'으로 보여요. 화면을 끄거나 다른 앱으로 가면 1~2분 안에 빠져요.</p></div></div>';
+      document.getElementById("presScrim").onclick = function (e) { if (e.target.id === "presScrim") root.innerHTML = ""; };
+      document.getElementById("presClose").onclick = function () { root.innerHTML = ""; };
+    };
+    draw();
+  }
 
   /* 홈 화면에 추가 (앱처럼 바로 열기) */
   let installEvt = null;
@@ -322,6 +395,7 @@ body.locked .band .stats,body.locked .band .nextm{display:none}
 
   async function logout() {
     if (!auth || !auth.currentUser) return;
+    try { await fs.collection("presence").doc(auth.currentUser.uid).delete(); } catch (e) {}
     try { await fs.collection("admins").doc(auth.currentUser.uid).delete(); } catch (e) {}
     await auth.signOut();
     setName("");
