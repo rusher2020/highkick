@@ -307,8 +307,8 @@ h2{font-family:var(--f-display);font-weight:400;font-size:1.2rem;margin:0;text-w
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js?v=1795159846"></script>
-<script src="adapter.js?v=1795159846"></script>
+<script src="config.js?v=1795395509"></script>
+<script src="adapter.js?v=1795395509"></script>
 <script>
 (function(){
 "use strict";
@@ -1946,7 +1946,7 @@ JSON으로만 답하세요: {"people":[{"raw":"...","name":"..."}]}`;
   }
   return names;
 }
-function openImportReview(people){
+function openImportReview(people,fromPaste){
   const seen=new Set(),rows=[];
   for(const p of people){const name=cleanName(p.name||p.raw||"");if(!name||seen.has(name))continue;seen.add(name);
     const m=matchMember(name,p.raw||name);rows.push({name,raw:p.raw||name,mid:m?m.id:null,act:m?"attend":"new"});}
@@ -1955,7 +1955,7 @@ function openImportReview(people){
     const hitIds=new Set(hit.map(r=>r.mid));
     const absent=members.filter(m=>m.active!==false&&!hitIds.has(m.id));
     $("#sheetRoot").innerHTML=`<div class="scrim" id="scrim"><div class="sheet">
-    <div class="row spread"><h2>출석 불러오기</h2><button class="btn ghost small" id="cx">닫기</button></div>
+    <div class="row spread"><h2>출석 불러오기</h2><div class="row" style="gap:6px;flex-wrap:nowrap">${fromPaste?`<button class="btn small" id="impBack">✏️ 이름 고치기</button>`:""}<button class="btn ghost small" id="cx">닫기</button></div></div>
     <div class="field"><span class="label">참석 · 회원 ${hit.length}명</span>
       ${hit.length?`<div class="chips">${hit.map(r=>{const m=byId(r.mid);return `<div class="chip" aria-pressed="true">${tierHtml(m.score)}<span class="nm">${esc(m.name)}</span></div>`;}).join("")}</div>`:`<span class="small muted">명단과 일치하는 회원이 없어요.</span>`}</div>
     ${miss.length?`<div class="field"><span class="label">명단에 없는 이름 ${miss.length}명</span>
@@ -1966,6 +1966,7 @@ function openImportReview(people){
     <button class="btn primary big" id="impApply">적용 (참석 ${hit.length+miss.filter(r=>r.act!=="skip").length}명)</button>
     </div></div>`;
     $("#scrim").onclick=e=>{if(e.target.id==="scrim")closeSheet();};$("#cx").onclick=closeSheet;
+    if($("#impBack"))$("#impBack").onclick=()=>openPasteNames();
     document.querySelectorAll("[data-imp]").forEach(b=>b.onclick=()=>{const [i,k]=b.dataset.imp.split(":");rows[+i].act=k;draw();});
     $("#impApply").onclick=async()=>{
       $("#impApply").disabled=true;
@@ -1986,16 +1987,19 @@ function openImportReview(people){
   if(!rows.length){toast("이름을 찾지 못했어요");return;}
   draw();
 }
+let lastPaste=(()=>{try{return localStorage.getItem("hkPaste")||"";}catch(e){return "";}})();
+const keepPaste=v=>{lastPaste=v;try{localStorage.setItem("hkPaste",v);}catch(e){}};
 function openPasteNames(){
   $("#sheetRoot").innerHTML=`<div class="scrim" id="scrim"><form class="sheet" id="pasteForm">
     <div class="row spread"><h2>이름 붙여넣기</h2><button type="button" class="btn ghost small" id="cx">닫기</button></div>
     <p class="small muted" style="margin:0">참석자 이름을 한 줄에 한 명씩, 또는 쉼표로 구분해 붙여 넣으세요. "_하이킥", "형님", "프로" 같은 꼬리표는 알아서 뗍니다.</p>
-    <label class="field"><span class="label">참석자</span><textarea id="pasteText" placeholder="이진환&#10;강정익_하이킥&#10;김태현형님"></textarea></label>
+    <label class="field"><span class="label">참석자</span><textarea id="pasteText" rows="10" style="min-height:220px" placeholder="이진환&#10;강정익_하이킥&#10;김태현형님">${esc(lastPaste)}</textarea></label>
     <button class="btn primary big" type="submit">확인</button></form></div>`;
   $("#scrim").onclick=e=>{if(e.target.id==="scrim")closeSheet();};$("#cx").onclick=closeSheet;
-  $("#pasteForm").onsubmit=e=>{e.preventDefault();const list=$("#pasteText").value.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean);
-    openImportReview(list.map(x=>({raw:x,name:x})));};
-  setTimeout(()=>$("#pasteText").focus(),50);
+  $("#pasteText").oninput=()=>keepPaste($("#pasteText").value);
+  $("#pasteForm").onsubmit=e=>{e.preventDefault();keepPaste($("#pasteText").value);const list=$("#pasteText").value.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean);
+    openImportReview(list.map(x=>({raw:x,name:x})),true);};
+  setTimeout(()=>{const t=$("#pasteText");if(t)t.focus();},50);
 }
 document.addEventListener("change",async e=>{
   if(!e.target||e.target.id!=="shotIn")return;

@@ -168,6 +168,16 @@ body.locked .band .stats,body.locked .band .nextm{display:none}
   }
 
 
+
+  /* 시트 안에서 시작한 터치(글자 선택, 길게 눌러 붙여넣기 등)가 바깥 어두운 곳에서 끝나도 창이 닫히지 않게 */
+  let downTarget = null;
+  window.addEventListener("pointerdown", function (e) { downTarget = e.target; }, true);
+  window.addEventListener("touchstart", function (e) { downTarget = e.target; }, true);
+  window.addEventListener("click", function (e) {
+    const t = e.target;
+    if (t && t.classList && t.classList.contains("scrim") && downTarget && downTarget !== t) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
+
   /* 홈 화면에 추가 (앱처럼 바로 열기) */
   let installEvt = null;
   const UA = navigator.userAgent || "";
