@@ -33,7 +33,7 @@
           if (d.exists) { await fs.collection("members").limit(1).get(); isAdmin = true; }
         } catch (e) { isAdmin = false; }
       }
-      paintWho(); paintLock(); if (isAdmin) presStart(); else presStop();
+      paintWho(); paintLock(); if (isAdmin) { presStart(); setTimeout(function () { askName(false); }, 800); } else presStop();
       readyResolve();
     });
   } else { readyResolve(); }
@@ -205,6 +205,7 @@ body.locked .band .stats,body.locked .band .nextm{display:none}
   function presSummary() {
     const now = Date.now(), byName = {};
     presList.forEach(function (p) {
+      if ((!p.name || p.name === "운영진") && !(p.at && now - p.at < PRES_LIVE)) return;
       const n = p.name || "운영진", o = byName[n] || (byName[n] = { name: n, on: false, last: 0, me: false });
       if (p.at && now - p.at < PRES_LIVE) o.on = true;
       o.last = Math.max(o.last, p.last || p.at || 0);
@@ -244,11 +245,37 @@ body.locked .band .stats,body.locked .band .nextm{display:none}
           return '<div class="row spread" style="padding:10px 0;border-bottom:1px solid var(--line)"><b>' + esc(o.name) + (o.me ? ' <span class="small muted">(나)</span>' : '') + '</b>' +
             (o.on ? '<span style="color:#16A34A;font-weight:700">● 접속 중</span>' : '<span class="small muted">마지막 접속 ' + agoKo(o.last) + '</span>') + '</div>';
         }).join("") +
+        '<button type="button" class="btn small" id="presName">내 이름 바꾸기</button>' +
         '<p class="small muted" style="margin:0">앱을 열어 둔 운영진이 \'접속 중\'으로 보여요. 화면을 끄거나 다른 앱으로 가면 1~2분 안에 빠져요.</p></div></div>';
       document.getElementById("presScrim").onclick = function (e) { if (e.target.id === "presScrim") root.innerHTML = ""; };
       document.getElementById("presClose").onclick = function () { root.innerHTML = ""; };
+      document.getElementById("presName").onclick = function () { askName(true); };
     };
     draw();
+  }
+
+
+  /* 로그인은 됐는데 이름이 없는 기기(예: 이름을 고르기 전에 창을 닫음) → 이름만 다시 고르기 */
+  function askName(force) {
+    const root = document.getElementById("sheetRoot"); if (!root || !isAdmin || !auth || !auth.currentUser) return;
+    if (!force && OPERATORS.indexOf(getName()) >= 0) return;
+    root.innerHTML = '<div class="scrim" id="nmScrim"><div class="sheet">' +
+      '<div class="row spread"><h2>누구세요?</h2><button type="button" class="btn ghost small" id="nmClose">나중에</button></div>' +
+      '<p class="small muted" style="margin:0">이 기기의 운영진 이름을 골라 주세요. 접속 현황과 변경 기록에 이 이름이 나와요.</p>' +
+      '<div class="chips" style="grid-template-columns:repeat(2,1fr)">' +
+      OPERATORS.map(function (n) { return '<button type="button" class="chip" data-nm="' + n + '" aria-pressed="' + (getName() === n) + '" style="justify-content:center;padding:14px 8px;font-size:1rem"><span class="nm" style="text-align:center">' + n + '</span></button>'; }).join("") +
+      '</div></div></div>';
+    const close = function () { root.innerHTML = ""; };
+    document.getElementById("nmClose").onclick = close;
+    document.getElementById("nmScrim").onclick = function (e) { if (e.target.id === "nmScrim") close(); };
+    root.querySelectorAll("[data-nm]").forEach(function (b) {
+      b.onclick = async function () {
+        const n = b.getAttribute("data-nm"); setName(n);
+        try { await fs.collection("admins").doc(auth.currentUser.uid).update({ name: n }); } catch (e) {}
+        presBeat(true); paintWho(); paintPres(); close();
+        alertBox(n + "님으로 표시돼요");
+      };
+    });
   }
 
   /* 홈 화면에 추가 (앱처럼 바로 열기) */
