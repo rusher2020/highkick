@@ -8,7 +8,7 @@
   const cfg = window.HIGHKICK_FIREBASE || {};
   const configured = !!(cfg.apiKey && cfg.projectId && !String(cfg.apiKey).startsWith("여기에"));
   let fs = null, auth = null, isAdmin = false;
-  const OPERATORS = ["이진환", "이상연", "조경범", "조윤규"];
+  const OPERATORS = ["이진환", "이상연", "조경범", "조윤규", "양도윤"];
   const getName = function () { try { return localStorage.getItem("hkName") || ""; } catch (e) { return ""; } };
   const setName = function (v) { try { v ? localStorage.setItem("hkName", v) : localStorage.removeItem("hkName"); } catch (e) {} };
 

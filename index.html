@@ -307,8 +307,8 @@ h2{font-family:var(--f-display);font-weight:400;font-size:1.2rem;margin:0;text-w
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js?v=1796222446"></script>
-<script src="adapter.js?v=1796222446"></script>
+<script src="config.js?v=1796222803"></script>
+<script src="adapter.js?v=1796222803"></script>
 <script>
 (function(){
 "use strict";
@@ -339,7 +339,7 @@ async function savePublic(teams,matchId){
 }   // 운영진 변경 기록 (최근 200건)
 const me=()=>{try{return localStorage.getItem("hkName")||"";}catch(e){return "";}};
 const setMe=v=>{try{localStorage.setItem("hkName",v);}catch(e){}};
-const OPERATORS=["이진환","이상연","조경범","조윤규"];
+const OPERATORS=["이진환","이상연","조경범","조윤규","양도윤"];
 async function addLog(o){if(!db)return;try{await db.collection("logs").add({at:Date.now(),by:me()||"이름 없음",...o});}catch(e){}}
 const headcount=()=>attend.size+guests.length;
 let teamCount=null;
