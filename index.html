@@ -307,8 +307,8 @@ h2{font-family:var(--f-display);font-weight:400;font-size:1.2rem;margin:0;text-w
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js?v=1795397032"></script>
-<script src="adapter.js?v=1795397032"></script>
+<script src="config.js?v=1796222446"></script>
+<script src="adapter.js?v=1796222446"></script>
 <script>
 (function(){
 "use strict";
@@ -510,6 +510,21 @@ function apartCost(teams){return apartViol(teams)*1000;}
 function overlap(teams){let o=0;if(!pairW.size)return 0;
   for(const t of teams){const ids=t.filter(m=>!m.guest).map(m=>m.id);for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)o+=pairW.get(pk(ids[i],ids[j]))||0;}
   return o;}
+// 지난주(오늘 경기 바로 전 경기일) 같은 팀이었던 사람들: 이번엔 최대한 다른 팀으로 흩어지게
+let PREV=null;
+function prevWeek(){const d=gameDate();
+  const ds=[...new Set(matches.filter(m=>m.date&&m.date<d&&m.teams&&m.teams.length).map(m=>m.date))].sort();
+  const pd=ds[ds.length-1];if(!pd)return null;const mt=confirmedOf(pd);if(!mt)return null;
+  return {date:pd,groups:mt.teams.map(t=>(t.ids||[]).filter(id=>attend.has(id))).filter(g=>g.length>=2)};}
+const C2=n=>n*(n-1)/2;
+function prevStat(teams,pw){pw=pw===undefined?PREV:pw;if(!pw||!pw.groups.length)return null;
+  const k=teams.length,where=new Map();teams.forEach((t,i)=>t.forEach(m=>{if(!m.guest)where.set(m.id,i);}));
+  let viol=0,pairs=0,minPairs=0;
+  for(const g of pw.groups){const cnt=new Map();let n=0;g.forEach(id=>{const t=where.get(id);if(t===undefined)return;n++;cnt.set(t,(cnt.get(t)||0)+1);});
+    const lim=Math.ceil(n/k),q=Math.floor(n/k),r=n%k;minPairs+=r*C2(q+1)+(k-r)*C2(q);
+    cnt.forEach(c=>{pairs+=C2(c);if(c>lim)viol+=c-lim;});}
+  return {viol,pairs,minPairs,date:pw.date};}
+function prevCost(teams){const p=prevStat(teams);if(!p)return 0;return BW.prevV*p.viol+BW.prevP*(p.pairs-p.minPairs);}
 function lastOverlap(teams){ // 직전 경기와 그대로 겹치는 쌍 수
   const last=[...matches].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0];if(!last)return null;
   const set=new Set();(last.teams||[]).forEach(t=>{const ids=t.ids||[];for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)set.add(pk(ids[i],ids[j]));});
@@ -519,6 +534,7 @@ function lastOverlap(teams){ // 직전 경기와 그대로 겹치는 쌍 수
 /*
  * 팀 조합 엔진
  * ① 필수 조건: 팀 인원(정해진 크기), 같은 팀 묶기 짝, 팀마다 사이드·중앙·수비 최소 1명씩 → 어기면 아주 큰 벌점
+ *    다음 순위: 지난주(직전 경기일) 같은 팀이었던 사람끼리 최대한 다른 팀으로 (팀 수만큼 고르게 흩어 놓기, 어기면 큰 벌점)
  *    대형(사이드 2·중앙 1·수비 2, 나머지 1명은 골키퍼 등 자유)을 못 채우는 자리는 자리마다 큰 벌점
  * ② 맞출 지표(중요한 순): 팀 전력 평균 > 에이스(상위 2명) > 약점(하위 2명) > 능력치 5가지 평균
  *    > 최근 성적 지수(최근 8번 경기일의 팀 승점 비율) > 주특기 선수 분산 > 대형 자리 채우기·포지션 인원
@@ -530,10 +546,10 @@ function lastOverlap(teams){ // 직전 경기와 그대로 겹치는 쌍 수
  */
 let CTX={sd:.6,sk:{spd:.6,sht:.6,dri:.6,pas:.6,def:.6,body:.6},fsd:.08};
 const sdOf=a=>{if(!a.length)return .6;const m=a.reduce((x,y)=>x+y,0)/a.length;return Math.max(.35,Math.sqrt(a.reduce((x,y)=>x+(y-m)*(y-m),0)/a.length));};
-function setCtx(players){const fs=players.map(formOf),fm=fs.reduce((a,b)=>a+b,0)/(fs.length||1);
+function setCtx(players){PREV=prevWeek();const fs=players.map(formOf),fm=fs.reduce((a,b)=>a+b,0)/(fs.length||1);
   CTX={sd:sdOf(players.map(eff)),sk:Object.fromEntries(AREAS.map(([k])=>[k,sdOf(players.map(p=>p[k]))])),fsd:Math.max(.05,Math.sqrt(fs.reduce((a,b)=>a+(b-fm)*(b-fm),0)/(fs.length||1)))};}
 function dev2(arr,scale){const m=arr.reduce((a,b)=>a+b,0)/arr.length;let s=0;for(const x of arr){const d=(x-m)/scale;s+=d*d;}return s/arr.length;}
-const BW={power:20,top:4,bot:5,stat:{spd:1.3,sht:1.2,dri:1,pas:1.2,def:1.4,body:1.5},spec:.5,pos:1,form:3,recent:4,chem:3,tier:.8,tall:.6,left:.5,overlap:.08};
+const BW={power:20,top:4,bot:5,stat:{spd:1.3,sht:1.2,dri:1,pas:1.2,def:1.4,body:1.5},spec:.5,pos:1,form:3,recent:4,chem:3,tier:.8,tall:.6,left:.5,overlap:.08,prevV:40,prevP:6};
 function coreDev(st){const k=st.length,ns=Math.max(1,st.reduce((a,s)=>a+(s.n-s.guest),0)/k),sd=CTX.sd;
   return {power:dev2(st.map(s=>s.avg),sd/Math.sqrt(ns)),top:dev2(st.map(s=>s.top2),sd),bot:dev2(st.map(s=>s.bot2),sd),ns};}
 function cost(teams){
@@ -547,7 +563,7 @@ function cost(teams){
   c+=BW.tall*dev2(st.map(s=>s.tall),1)+BW.left*dev2(st.map(s=>s.left),1);
   if(formMap.size)c+=BW.recent*dev2(st.map(s=>s.rf),CTX.fsd/Math.sqrt(cd.ns))+BW.chem*chemCost(teams);
   c+=500*st.reduce((a,s)=>a+s.min.short,0); // 필수: 팀마다 사이드·중앙·수비 1명씩
-  return c+pairCost(teams)+apartCost(teams)+overlap(teams)*BW.overlap;
+  return c+pairCost(teams)+apartCost(teams)+prevCost(teams)+overlap(teams)*BW.overlap;
 }
 function balanceScore(teams){const cd=coreDev(teams.map(stats));return Math.max(0,Math.min(100,Math.round(100*Math.exp(-(cd.power+.4*cd.top+.4*cd.bot)/1.2))));}
 const winProb=(a,b)=>1/(1+Math.pow(10,-(a-b)/1));
@@ -716,7 +732,7 @@ function renderMake(){
     const lv=bs>=85?["good","아주 고름"]:bs>=65?["warn","괜찮음"]:["bad","차이 있음"];
     const wins=[];for(let i=0;i<st.length;i++)for(let j=i+1;j<st.length;j++){const pw=winProb(st[i].avg,st[j].avg);wins.push(`<span class="pill num">${i+1}팀 ${Math.round(pw*100)} : ${100-Math.round(pw*100)} ${j+1}팀</span>`);}
     h+=`<div class="row spread"><h2>추천 조합</h2>${options.length>1?`<div class="seg">${options.map((_,i)=>`<button data-opt="${i}" aria-pressed="${i===optIdx}">${i+1}안</button>`).join("")}</div>`:""}</div>
-    <div class="balance" style="flex-wrap:wrap"><span class="dot" style="background:var(--${lv[0]})"></span><span>밸런스</span><b>${bs}점</b><span class="small muted">${lv[1]} · 전력 차 ${gap.toFixed(2)}</span>${(()=>{const lo=lastOverlap(o.teams);return lo===null?"":`<span class="small muted" style="margin-left:auto">지난 경기와 겹친 짝 <b class="num" style="font-size:.95rem">${lo}</b></span>`;})()}</div>
+    <div class="balance" style="flex-wrap:wrap"><span class="dot" style="background:var(--${lv[0]})"></span><span>밸런스</span><b>${bs}점</b><span class="small muted">${lv[1]} · 전력 차 ${gap.toFixed(2)}</span>${(()=>{const ps=prevStat(o.teams,prevWeek());return !ps?"":`<span class="small muted" style="margin-left:auto">지난주 같은 팀 재회 <b class="num" style="font-size:.95rem">${ps.pairs}</b>쌍${ps.pairs<=ps.minPairs?" (최소)":""}</span>`;})()}</div>
     <div class="meta" style="padding:0;gap:4px;display:flex;flex-wrap:wrap"><span class="small muted" style="width:100%">예상 승률 (팀 평균 전력 기준)</span>${wins.join("")}</div>
     ${radarHtml(o.teams.map(stats))}
     ${reasonHtml(o,st)}
@@ -1811,6 +1827,8 @@ function reasonHtml(o,st){
     ck(!minT.length,minT.length?`최소 포지션 부족: ${minT.join(" / ")} (그 포지션 선수가 모자라요. 가능 포지션을 등록해 주세요)`:"팀마다 사이드 · 중앙 · 수비 최소 1명씩"),
     (shortT.length?ck(null,`2-1-2 대형까지는 부족(권장 사항): ${shortT.join(" / ")} (가능 포지션을 등록하면 채워져요)`):ck(true,"팀마다 2-1-2 대형까지 채움 (사이드 2 · 중앙 1 · 수비 2 + 골키퍼 등 자유 1)")),
     ap.length?ck(pairOk===ap.length,`같은 팀 묶기 ${ap.length}짝 중 ${pairOk}짝 지킴`):ck(null,"같은 팀 묶기 없음"),
+    (()=>{const ps=prevStat(o.teams,prevWeek());if(!ps)return ck(null,"지난주 경기 기록이 없어 같은 팀 떼기는 건너뜀");const [,mm,dd]=ps.date.split("-");
+      return ck(ps.viol===0,`지난주(${+mm}/${+dd}) 같은 팀이었던 사람끼리 다시 만난 짝 ${ps.pairs}쌍 · 인원상 최소 ${ps.minPairs}쌍${ps.viol?` (${ps.viol}명이 한 팀에 더 몰림 — 포지션·묶기 조건과 충돌)`:ps.pairs<=ps.minPairs?" → 최대한 흩어짐":""}`);})(),
     (()=>{const aa=activeAparts();if(!aa.length)return "";const v=apartViol(o.teams);return ck(v===0,`각자 다른 팀 ${aa.length}묶음 (${aa.reduce((x,g)=>x+g.length,0)}명) ${v?`· ${v}명 겹침 (팀 수보다 많거나 다른 조건과 충돌)`:"모두 지킴"}`);})()].join("");
   // ② 지표별 비교 표
   const rows=[
@@ -1835,7 +1853,7 @@ function reasonHtml(o,st){
       <div><div class="label" style="margin-bottom:4px">반드시 지키는 조건</div><ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px">${must}</ul></div>
       <div><div class="label" style="margin-bottom:4px">팀별 비교 <span style="font-weight:400">(● 초록 고름 · 노랑 괜찮음 · 빨강 차이 큼)</span></div>
         <div style="overflow-x:auto"><table class="num" style="border-collapse:collapse;width:100%;font-size:.8rem">${th}${tr}</table></div></div>
-      <p class="small muted" style="margin:0">맞추는 순서: 최소 포지션(사이드·중앙·수비 1명씩, 필수) → 팀 전력 → 에이스·약점 쏠림 → 능력치 5가지 → 최근 성적 지수 → 주특기 선수 분산 → 대형 자리 채우기·포지션 인원 → 잘 맞는 짝 떨어뜨리기 → 티어 분포 → 장신·왼발 분산${formMap.size?"":" (경기 결과가 쌓이면 최근 성적도 반영돼요)"}${lo!==null?` · 지난 경기와 겹친 짝 ${lo}쌍`:""}</p>
+      <p class="small muted" style="margin:0">맞추는 순서: 최소 포지션(사이드·중앙·수비 1명씩, 필수) → 지난주 같은 팀 흩어 놓기 → 팀 전력 → 에이스·약점 쏠림 → 능력치 5가지 → 최근 성적 지수 → 주특기 선수 분산 → 대형 자리 채우기·포지션 인원 → 잘 맞는 짝 떨어뜨리기 → 티어 분포 → 장신·왼발 분산${formMap.size?"":" (경기 결과가 쌓이면 최근 성적도 반영돼요)"}</p>
     </div></details>`;
 }
 /* ---------- 팀 능력치 레이더 ---------- */
