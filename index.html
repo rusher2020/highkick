@@ -307,8 +307,8 @@ h2{font-family:var(--f-display);font-weight:400;font-size:1.2rem;margin:0;text-w
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js?v=1796796645"></script>
-<script src="adapter.js?v=1796796645"></script>
+<script src="config.js?v=1796796696"></script>
+<script src="adapter.js?v=1796796696"></script>
 <script>
 (function(){
 "use strict";
@@ -677,7 +677,8 @@ function renderMake(){
   if(!ready){v.innerHTML=`<div class="empty">회원 명단을 불러오는 중…</div>`;return;}
   // 새로고침해도 짜 두었던 조합(운영진 공유 초안)을 다시 불러옴
   if(!options.length&&!draftRestored&&attendLoaded&&draft&&!draft.cleared&&draft.opts&&draft.opts.length&&draft.date===gameDate()){
-    draftRestored=true;try{loadDraft(draft);if(draft.by===me()||!draft.by){followDraft=false;lastDraftAt=draft.at;}}catch(e){options=[];}}
+    draftRestored=true;try{loadDraft(draft);if(draft.by===me()||!draft.by){followDraft=false;lastDraftAt=draft.at;}
+      const dk=options[0]&&options[0].teams.length,nn=headcount();if(dk&&dk!==(teamCount||defaultK(nn))){teamCount=dk;saveAttend();}}catch(e){options=[];}}
   const stale=gameDate()<today()&&(attend.size||guests.length);
   if(!db){v.innerHTML=`<div class="notice">저장소(Firebase)에 연결되지 않았어요. config.js 설정을 확인해 주세요.</div>`;return;}
   const active=members.filter(m=>m.active!==false).sort((a,b)=>a.name.localeCompare(b.name,"ko"));
