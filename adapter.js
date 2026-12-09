@@ -278,6 +278,28 @@ body.locked .band .stats,body.locked .band .nextm{display:none}
     });
   }
 
+
+  /* 새 버전 알림: 휴대폰 브라우저가 예전 화면을 붙잡고 있어도 새 버전이 올라오면 알려 주고 바로 바꿔 줌 */
+  const MY_VER = (function () { try { const m = (document.currentScript && document.currentScript.src || "").match(/adapter\.js\?v=(\d+)/); return m ? m[1] : ""; } catch (e) { return ""; } })();
+  let verShown = false;
+  async function checkVersion() {
+    if (!MY_VER || verShown || location.protocol !== "https:") return;
+    try {
+      const r = await fetch(location.pathname + "?_=" + Date.now(), { cache: "no-store" });
+      const t = await r.text(), m = t.match(/adapter\.js\?v=(\d+)/);
+      if (!m || m[1] === MY_VER || +m[1] < +MY_VER) return;
+      verShown = true;
+      const bar = document.createElement("div");
+      bar.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:9999;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:#1D5A37;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:.92rem";
+      bar.innerHTML = '<span style="flex:1">새 버전이 나왔어요</span><button type="button" style="border:0;border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;background:#fff;color:#1D5A37;cursor:pointer">새로고침</button>';
+      bar.querySelector("button").onclick = function () { location.replace(location.pathname + "?v=" + m[1] + location.hash); };
+      document.body.appendChild(bar);
+    } catch (e) {}
+  }
+  setTimeout(checkVersion, 3000);
+  setInterval(checkVersion, 3 * 60 * 1000);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") checkVersion(); });
+
   /* 홈 화면에 추가 (앱처럼 바로 열기) */
   let installEvt = null;
   const UA = navigator.userAgent || "";
