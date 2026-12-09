@@ -307,8 +307,8 @@ h2{font-family:var(--f-display);font-weight:400;font-size:1.2rem;margin:0;text-w
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js?v=1796796441"></script>
-<script src="adapter.js?v=1796796441"></script>
+<script src="config.js?v=1796796591"></script>
+<script src="adapter.js?v=1796796591"></script>
 <script>
 (function(){
 "use strict";
@@ -345,7 +345,7 @@ const headcount=()=>attend.size+guests.length;
 let teamCount=null;
 let options=[], optIdx=0, selected=null;
 // 운영진끼리 짜는 중인 조합 공유 (state/draft): 한 사람이 짜거나 바꾸면 다른 운영진 화면에 보임
-let draft=null,followDraft=false,lastDraftAt=0,genHistory=[];
+let draft=null,followDraft=false,lastDraftAt=0,genHistory=[],attendLoaded=false,draftRestored=false;
 function shareDraft(){
   if(!db||!options.length)return;lastDraftAt=Date.now();followDraft=false;
   const body={by:me()||"운영진",at:lastDraftAt,date:gameDate(),optIdx,opts:options.map(o=>({teams:o.teams.map(t=>t.map(m=>m.guest?{id:m.id,name:m.name,g:1}:{id:m.id}))}))};
@@ -675,6 +675,9 @@ function renderMake(){
   headerStats();
   const v=$("#v-make");
   if(!ready){v.innerHTML=`<div class="empty">회원 명단을 불러오는 중…</div>`;return;}
+  // 새로고침해도 짜 두었던 조합(운영진 공유 초안)을 다시 불러옴
+  if(!options.length&&!draftRestored&&attendLoaded&&draft&&!draft.cleared&&draft.opts&&draft.opts.length&&draft.date===gameDate()){
+    draftRestored=true;try{loadDraft(draft);if(draft.by===me()||!draft.by){followDraft=false;lastDraftAt=draft.at;}}catch(e){options=[];}}
   const stale=gameDate()<today()&&(attend.size||guests.length);
   if(!db){v.innerHTML=`<div class="notice">저장소(Firebase)에 연결되지 않았어요. config.js 설정을 확인해 주세요.</div>`;return;}
   const active=members.filter(m=>m.active!==false).sort((a,b)=>a.name.localeCompare(b.name,"ko"));
@@ -2196,7 +2199,7 @@ renderAll();
     if(d){const nw=new Set(d.ids||[]);const same=nw.size===attend.size&&[...nw].every(x=>attend.has(x));if(!attendTimer){const ng=d.guests||[];const gsame=ng.length===guests.length&&ng.every((g,i)=>g.id===guests[i].id);
       if(!same||!gsame){attend=nw;guests=ng.map(g=>({...g}));options=[];}}}
     else if(!s.metadata.hasPendingWrites&&!attendTimer){attend=new Set();guests=[];}
-    done("a");},e=>{});
+    attendLoaded=true;done("a");},e=>{});
 })();
 })();
 </script>
